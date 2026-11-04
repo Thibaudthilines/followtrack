@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>FOLLOWTRACK — Instagram Analytics</title>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+:root{--bg:#0b1220;--panel:#121d2e;--panel2:#18263a;--line:#26364d;--text:#eef4ff;--muted:#91a2bb;--blue:#5b9cff;--green:#36c995;--red:#ff7185}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% -10%,#1a3761 0,transparent 35%),var(--bg);color:var(--text);font:15px Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+.wrap{max-width:1080px;margin:auto;padding:24px 18px 60px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:26px}.brand{display:flex;align-items:center;gap:11px;font-weight:850;letter-spacing:.08em;font-size:19px}.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#6aa8ff,#7c5cff);display:grid;place-items:center;font-weight:900;color:white}.tag{font-size:11px;color:#9dc1ff;border:1px solid #34517a;border-radius:20px;padding:6px 10px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.08;margin:0 0 10px;letter-spacing:-.04em}.sub{color:var(--muted);max-width:650px;line-height:1.6;margin:0 0 24px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0}.card,.panel{background:linear-gradient(180deg,rgba(24,38,58,.96),rgba(18,29,46,.96));border:1px solid var(--line);border-radius:17px}.card{padding:17px}.metric-label{color:var(--muted);font-size:11px;letter-spacing:.09em;font-weight:700}.metric{font-size:31px;font-weight:800;margin-top:7px;letter-spacing:-.04em}.metric-note{font-size:12px;color:var(--muted);margin-top:4px}.panel{padding:20px;margin-top:16px}.panel h2{font-size:17px;margin:0 0 7px}.hint{color:var(--muted);font-size:13px;line-height:1.5;margin:0 0 15px}
+.drop{border:1.5px dashed #42618a;background:#101c2d;border-radius:14px;padding:26px 18px;text-align:center;cursor:pointer;transition:.2s}.drop:hover,.drop.drag{border-color:var(--blue);background:#142744}.drop strong{display:block;margin:8px 0 4px}.drop small{color:var(--muted)}input[type=file]{display:none}
+button{border:0;border-radius:11px;padding:11px 15px;background:var(--blue);color:#071426;font-weight:800;cursor:pointer}button.secondary{background:#22344c;color:var(--text);border:1px solid #344a68}button:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.status{font-size:13px;color:var(--muted);margin-top:12px;min-height:20px}.success{color:var(--green)}.error{color:var(--red)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.tab{background:#17263a;border:1px solid #2b3c54;color:#aebed2;padding:9px 12px;border-radius:10px;font-size:13px}.tab.active{background:#21416a;border-color:#4779b8;color:white}
+.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:390px;overflow:auto}.person{background:#101b2b;border:1px solid #26364d;border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;gap:10px;overflow-wrap:anywhere}.person small{color:var(--muted)}.empty{color:var(--muted);padding:16px 0;font-size:13px}
+.privacy{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:12px;line-height:1.5;margin-top:13px}.privacy b{color:#dbe8fb}
+.footer{color:#74869f;font-size:11px;text-align:center;margin-top:28px;line-height:1.6}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,1fr)}.list{grid-template-columns:1fr}.wrap{padding:18px 13px 40px}.panel{padding:16px}.top{margin-bottom:22px}}
+</style>
+</head>
+<body><main class="wrap">
+<header class="top"><div class="brand"><div class="logo">F</div> FOLLOWTRACK</div><span class="tag">INSTAGRAM ANALYTICS</span></header>
+<h1>Comprends qui te suit.<br><span style="color:#77adff">Garde le contrôle.</span></h1>
+<p class="sub">Importe ton export Instagram pour comparer automatiquement tes abonnés et tes abonnements. Pas besoin de copier 1 000 noms : FOLLOWTRACK lit ton archive.</p>
+<section class="grid">
+ <div class="card"><div class="metric-label">ABONNÉS</div><div class="metric" id="followersCount">—</div><div class="metric-note">Liste importée</div></div>
+ <div class="card"><div class="metric-label">ABONNEMENTS</div><div class="metric" id="followingCount">—</div><div class="metric-note">Comptes suivis</div></div>
+ <div class="card"><div class="metric-label">NE TE SUIVENT PAS</div><div class="metric" id="notBackCount">—</div><div class="metric-note">Non réciproques</div></div>
+ <div class="card"><div class="metric-label">NOUVEAUX ABONNÉS</div><div class="metric" id="newCount">—</div><div class="metric-note">Depuis le dernier export</div></div>
+</section>
+<section class="panel">
+ <h2>Importer tes données Instagram</h2><p class="hint">Dans Instagram : Centre de comptes → Vos informations et autorisations → Télécharger vos informations. Choisis les abonnés et abonnements, le format JSON, puis importe le fichier ZIP ici.</p>
+ <label class="drop" id="drop"><div style="font-size:28px">⇧</div><strong>Dépose ton fichier ZIP Instagram ici</strong><small>ou clique pour sélectionner ton archive (.zip)</small><input id="file" type="file" accept=".zip,application/zip"></label>
+ <div class="row" style="margin-top:13px"><button id="demo" class="secondary">Voir une démo</button><button id="clear" class="secondary">Effacer les données</button></div>
+ <div class="status" id="status" aria-live="polite"></div>
+ <div class="privacy">🔒 <span><b>Confidentialité :</b> le traitement se fait dans ton navigateur. Le fichier n'est pas envoyé à un serveur par cette version prototype. Ne partage jamais ton mot de passe Instagram avec une application tierce.</span></div>
+</section>
+<section class="panel" id="results" style="display:none">
+ <div class="row" style="justify-content:space-between"><div><h2>Résultats de ton analyse</h2><p class="hint" style="margin:4px 0 14px">Les listes sont comparées à partir de ton export.</p></div><button id="export" class="secondary">Exporter les résultats CSV</button></div>
+ <div class="tabs">
+  <button class="tab active" data-tab="notback">Ne te suivent pas <span id="tabNotBack"></span></button>
+  <button class="tab" data-tab="new">Nouveaux abonnés <span id="tabNew"></span></button>
+  <button class="tab" data-tab="lost">Désabonnements <span id="tabLost"></span></button>
+  <button class="tab" data-tab="followers">Tous tes abonnés</button>
+  <button class="tab" data-tab="following">Tous tes abonnements</button>
+ </div>
+ <div class="list" id="list"></div>
+</section>
+<div class="footer">FOLLOWTRACK est un prototype indépendant, non affilié à Instagram ou Meta. Les résultats dépendent des fichiers fournis et de leur date d'export.</div>
+</main>
+<script>
+let followers=[],following=[],previous=[],currentTab='notback',fileLabel='';
+const $=id=>document.getElementById(id);
+function clean(v){return String(v||'').trim().replace(/^@/,'').toLowerCase()}
+function uniq(a){return [...new Set(a.map(clean).filter(Boolean))]}
+function setStatus(msg,kind=''){ $('status').textContent=msg; $('status').className='status '+kind}
+function extractFromJson(obj){
+ let out=[];
+ function walk(x){
+  if(!x)return;
+  if(Array.isArray(x)){x.forEach(walk);return}
+  if(typeof x==='object'){
+   if(Array.isArray(x.string_list_data)){
+    x.string_list_data.forEach(d=>{if(d&&d.value)out.push(d.value)});
+   }
+   Object.values(x).forEach(walk);
+  }
+ }
+ walk(obj);return out;
+}
+function extractFromHtml(txt){
+ const doc=new DOMParser().parseFromString(txt,'text/html');
+ return [...doc.querySelectorAll('a')].map(a=>(a.textContent||'').trim()).filter(Boolean);
+}
+async function readZip(file){
+ if(!window.JSZip)throw new Error("Impossible de charger le lecteur ZIP. Vérifie ta connexion internet puis réessaie.");
+ const zip=await JSZip.loadAsync(file), files=Object.keys(zip.files);
+ const followerFiles=files.filter(p=>/followers(_\d+)?\.(json|html?)$/i.test(p));
+ const followingFiles=files.filter(p=>/following\.(json|html?)$/i.test(p));
+ if(!followerFiles.length||!followingFiles.length)throw new Error("Fichiers introuvables. Demande ton export Instagram au format JSON avec les abonnés et abonnements.");
+ async function readPaths(paths){
+  let vals=[];
+  for(const p of paths){const raw=await zip.files[p].async('string');if(/\.json$/i.test(p)){try{vals.push(...extractFromJson(JSON.parse(raw)))}catch(e){}}else vals.push(...extractFromHtml(raw))}
+  return uniq(vals);
+ }
+ return {followers:await readPaths(followerFiles),following:await readPaths(followingFiles)};
+}
+function calc(){
+ const f=new Set(followers),p=new Set(previous);
+ return {notback:following.filter(x=>!f.has(x)),new:previous.length?followers.filter(x=>!p.has(x)):[],lost:previous.length?previous.filter(x=>!f.has(x)):[]};
+}
+function render(){
+ $('followersCount').textContent=followers.length.toLocaleString('fr-FR');
+ $('followingCount').textContent=following.length.toLocaleString('fr-FR');
+ const c=calc();$('notBackCount').textContent=c.notback.length.toLocaleString('fr-FR');
+ $('newCount').textContent=previous.length?c.new.length.toLocaleString('fr-FR'):'—';
+ $('tabNotBack').textContent='('+c.notback.length+')';$('tabNew').textContent=previous.length?'('+c.new.length+')':'';
+ $('tabLost').textContent=previous.length?'('+c.lost.length+')':'';
+ $('results').style.display='block';renderList();
+}
+function renderList(){
+ const c=calc(),data=currentTab==='followers'?followers:currentTab==='following'?following:c[currentTab]||[];
+ document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===currentTab));
+ $('list').innerHTML='';
+ if(!data.length){$('list').innerHTML='<div class="empty">Aucun résultat dans cette catégorie'+(currentTab==='new'||currentTab==='lost'&&!previous.length?' — importe un export plus ancien pour comparer les évolutions.':'.')+'</div>';return}
+ data.forEach(name=>{const d=document.createElement('div');d.className='person';const s=document.createElement('span');s.textContent='@'+name;const sm=document.createElement('small');sm.textContent='Instagram';d.append(s,sm);$('list').append(d)});
+}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{currentTab=b.dataset.tab;renderList()}));
+$('file').addEventListener('change',e=>{if(e.target.files[0])processFile(e.target.files[0])});
+async function processFile(file){
+ try{setStatus('Lecture et analyse de ton archive…');const data=await readZip(file);followers=data.followers;following=data.following;fileLabel=file.name;previous=[];render();setStatus('Import réussi : '+followers.length+' abonnés et '+following.length+' abonnements détectés.','success')}
+ catch(e){setStatus(e.message,'error')}
+}
+const drop=$('drop');drop.addEventListener('click',()=> $('file').click());
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('drag')});
+drop.addEventListener('dragleave',()=>drop.classList.remove('drag'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('drag');const f=e.dataTransfer.files[0];if(f)processFile(f)});
+$('demo').addEventListener('click',()=>{followers=uniq(['lea.martin','maxime_13','ines.photo','julienfit','sarah.travel','nicolas_om','emma.design']);following=uniq(['lea.martin','maxime_13','ines.photo','julienfit','sarah.travel','nicolas_om','emma.design','marc.dupont','lucas_foot','chloe_style']);previous=uniq(['lea.martin','maxime_13','ines.photo','julienfit','nicolas_om','emma.design','ancien_abonne']);render();setStatus('Démo chargée : données fictives, aucun compte réel.','success')});
+$('clear').addEventListener('click',()=>{followers=[];following=[];previous=[];$('results').style.display='none';['followersCount','followingCount','notBackCount','newCount'].forEach(id=>$(id).textContent='—');$('file').value='';setStatus('Données effacées.','success')});
+$('export').addEventListener('click',()=>{const c=calc(),rows=[['categorie','nom'],...c.notback.map(x=>['ne_te_suit_pas',x]),...c.new.map(x=>['nouvel_abonne',x]),...c.lost.map(x=>['desabonnement',x])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='followtrack-resultats.csv';a.click();URL.revokeObjectURL(a.href)});
+</script></body></html>
