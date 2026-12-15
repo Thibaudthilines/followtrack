@@ -7,6 +7,8 @@ Outil web pour analyser tes abonnés et abonnements Instagram à partir de ton e
 - Lit l'archive ZIP téléchargée depuis Instagram (format JSON ou HTML)
 - Affiche les comptes qui ne te suivent pas en retour
 - Compare avec ton import précédent pour repérer les nouveaux abonnés et les désabonnements
+- Liste aussi les comptes que tu ne suis pas en retour
+- Pseudos cliquables (ouvre le profil), recherche, et bouton « Il me suit » pour écarter un faux résultat
 - Exporte les résultats en CSV (compatible Excel)
 
 ## Utilisation

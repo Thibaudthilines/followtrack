@@ -33,26 +33,30 @@ button{border:0;border-radius:11px;padding:11px 15px;background:var(--blue);colo
 <section class="panel">
  <h2>Importer tes données Instagram</h2><p class="hint">Dans Instagram : Centre de comptes → Vos informations et autorisations → Télécharger vos informations. Choisis les abonnés et abonnements, le format JSON, puis importe le fichier ZIP ici.</p>
  <label class="drop" id="drop"><div style="font-size:28px">⇧</div><strong>Dépose ton fichier ZIP Instagram ici</strong><small>ou clique pour sélectionner ton archive (.zip)</small><input id="file" type="file" accept=".zip,application/zip"></label>
- <div class="row" style="margin-top:13px"><button id="demo" class="secondary">Voir une démo</button><button id="clear" class="secondary">Effacer les données</button></div>
+ <div class="row" style="margin-top:13px"><button id="demo" class="secondary">Voir une démo</button><button id="clear" class="secondary">Effacer les données</button><button id="unignore" class="secondary">Réafficher les comptes ignorés</button></div>
  <div class="status" id="status" aria-live="polite"></div>
- <div class="privacy">🔒 <span><b>Confidentialité :</b> le traitement se fait dans ton navigateur. Le fichier n'est envoyé à aucun serveur. Pour comparer deux imports, la liste de tes abonnés est mémorisée uniquement dans ce navigateur ; « Effacer les données » la supprime. Ne partage jamais ton mot de passe Instagram avec une application tierce.</span></div>
+ <div class="privacy">🔒 <span><b>Confidentialité :</b> le traitement se fait dans ton navigateur. Le fichier n'est envoyé à aucun serveur. Pour comparer deux imports, la liste de tes abonnés et les comptes que tu ignores sont mémorisés uniquement dans ce navigateur ; « Effacer les données » les supprime. Ne partage jamais ton mot de passe Instagram avec une application tierce.</span></div>
 </section>
 <section class="panel" id="results" style="display:none">
- <div class="row" style="justify-content:space-between"><div><h2>Résultats de ton analyse</h2><p class="hint" style="margin:4px 0 14px">Les listes sont comparées à partir de ton export.</p></div><button id="export" class="secondary">Exporter les résultats CSV</button></div>
+ <div class="row" style="justify-content:space-between"><div><h2>Résultats de ton analyse</h2><p class="hint" style="margin:4px 0 14px">Les listes sont comparées à partir de ton export, qui peut avoir quelques jours de retard. Un compte listé à tort ? Clique sur « Il me suit » pour l'ignorer, ou sur son pseudo pour ouvrir son profil.</p></div><button id="export" class="secondary">Exporter les résultats CSV</button></div>
  <div class="tabs">
   <button class="tab active" data-tab="notback">Ne te suivent pas <span id="tabNotBack"></span></button>
   <button class="tab" data-tab="new">Nouveaux abonnés <span id="tabNew"></span></button>
   <button class="tab" data-tab="lost">Désabonnements <span id="tabLost"></span></button>
+  <button class="tab" data-tab="fans">Tu ne les suis pas <span id="tabFans"></span></button>
   <button class="tab" data-tab="followers">Tous tes abonnés</button>
   <button class="tab" data-tab="following">Tous tes abonnements</button>
  </div>
+ <input id="q" type="search" placeholder="Rechercher un pseudo…" style="width:100%;margin-bottom:12px;padding:11px 13px;border-radius:11px;border:1px solid #344a68;background:#101b2b;color:#eef4ff;font:inherit">
  <div class="list" id="list"></div>
 </section>
 <div class="footer">FOLLOWTRACK est un prototype indépendant, non affilié à Instagram ou Meta. Les résultats dépendent des fichiers fournis et de leur date d'export.</div>
 </main>
 <script>
 let followers=[],following=[],previous=[],currentTab='notback',fileLabel='';
-const STORE_KEY='followtrack:snapshot';
+const STORE_KEY='followtrack:snapshot',IGN_KEY='followtrack:ignored';
+let ignored=new Set();try{ignored=new Set(JSON.parse(localStorage.getItem(IGN_KEY)||'[]'))}catch(e){}
+function saveIgnored(){try{localStorage.setItem(IGN_KEY,JSON.stringify([...ignored]))}catch(e){}}
 const $=id=>document.getElementById(id);
 function clean(v){return String(v||'').trim().replace(/^@/,'').toLowerCase()}
 function uniq(a){return [...new Set(a.map(clean).filter(Boolean))]}
@@ -81,15 +85,17 @@ function extractFromHtml(txt){
 async function readZip(file){
  if(!window.JSZip)throw new Error("Impossible de charger le lecteur ZIP. Vérifie ta connexion internet puis réessaie.");
  const zip=await JSZip.loadAsync(file), files=Object.keys(zip.files);
- const followerFiles=files.filter(p=>/followers(_\d+)?\.(json|html?)$/i.test(p));
- const followingFiles=files.filter(p=>/following\.(json|html?)$/i.test(p));
+ const ok=p=>!/__MACOSX/.test(p);
+ const followerFiles=files.filter(p=>ok(p)&&/(^|\/)followers(_\d+)?\.(json|html?)$/i.test(p));
+ const followingFiles=files.filter(p=>ok(p)&&/(^|\/)following\.(json|html?)$/i.test(p));
  if(!followerFiles.length||!followingFiles.length)throw new Error("Fichiers introuvables. Demande ton export Instagram au format JSON avec les abonnés et abonnements.");
  async function readPaths(paths){
   let vals=[];
   for(const p of paths){const raw=await zip.files[p].async('string');if(/\.json$/i.test(p)){try{vals.push(...extractFromJson(JSON.parse(raw)))}catch(e){}}else vals.push(...extractFromHtml(raw))}
   return uniq(vals);
  }
- return {followers:await readPaths(followerFiles),following:await readPaths(followingFiles)};
+ const d=zip.files[followerFiles[0]].date;
+ return {followers:await readPaths(followerFiles),following:await readPaths(followingFiles),read:[...followerFiles,...followingFiles].map(x=>x.split('/').pop()),date:d&&d.getFullYear()>=2015?d.toLocaleDateString('fr-FR'):''};
 }
 // Mémorise la liste d'abonnés dans ce navigateur pour comparer avec le prochain import.
 function loadSnapshot(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||'null')}catch(e){return null}}
@@ -105,8 +111,8 @@ function compareWithStored(){
  return frDate(s.at);
 }
 function calc(){
- const f=new Set(followers),p=new Set(previous);
- return {notback:following.filter(x=>!f.has(x)),new:previous.length?followers.filter(x=>!p.has(x)):[],lost:previous.length?previous.filter(x=>!f.has(x)):[]};
+ const f=new Set(followers),p=new Set(previous),g=new Set(following);
+ return {notback:following.filter(x=>!f.has(x)&&!ignored.has(x)),fans:followers.filter(x=>!g.has(x)),new:previous.length?followers.filter(x=>!p.has(x)):[],lost:previous.length?previous.filter(x=>!f.has(x)):[]};
 }
 function render(){
  $('followersCount').textContent=followers.length.toLocaleString('fr-FR');
@@ -114,15 +120,15 @@ function render(){
  const c=calc();$('notBackCount').textContent=c.notback.length.toLocaleString('fr-FR');
  $('newCount').textContent=previous.length?c.new.length.toLocaleString('fr-FR'):'—';
  $('tabNotBack').textContent='('+c.notback.length+')';$('tabNew').textContent=previous.length?'('+c.new.length+')':'';
- $('tabLost').textContent=previous.length?'('+c.lost.length+')':'';
+ $('tabLost').textContent=previous.length?'('+c.lost.length+')':'';$('tabFans').textContent='('+c.fans.length+')';
  $('results').style.display='block';renderList();
 }
 function renderList(){
- const c=calc(),data=currentTab==='followers'?followers:currentTab==='following'?following:c[currentTab]||[];
+ const c=calc(),q=clean($('q').value),all=currentTab==='followers'?followers:currentTab==='following'?following:c[currentTab]||[],data=q?all.filter(x=>x.includes(q)):all;
  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===currentTab));
  $('list').innerHTML='';
  if(!data.length){$('list').innerHTML='<div class="empty">Aucun résultat dans cette catégorie'+((currentTab==='new'||currentTab==='lost')&&!previous.length?' — importe un nouvel export plus tard : FOLLOWTRACK le comparera avec celui-ci.':'.')+'</div>';return}
- data.forEach(name=>{const d=document.createElement('div');d.className='person';const s=document.createElement('span');s.textContent='@'+name;const sm=document.createElement('small');sm.textContent='Instagram';d.append(s,sm);$('list').append(d)});
+ data.forEach(name=>{const d=document.createElement('div');d.className='person';const s=document.createElement('a');s.textContent='@'+name;s.href='https://www.instagram.com/'+encodeURIComponent(name)+'/';s.target='_blank';s.rel='noopener noreferrer';s.style.cssText='color:inherit;text-decoration:none';d.append(s);if(currentTab==='notback'){const b=document.createElement('button');b.className='secondary';b.style.cssText='padding:4px 9px;font-size:11px';b.textContent='Il me suit';b.title='Ignorer ce compte (résultat faux)';b.onclick=()=>{ignored.add(name);saveIgnored();render()};d.append(b)}else{const sm=document.createElement('small');sm.textContent='Instagram';d.append(sm)}$('list').append(d)});
 }
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{currentTab=b.dataset.tab;renderList()}));
 $('file').addEventListener('change',e=>{if(e.target.files[0])processFile(e.target.files[0])});
@@ -133,7 +139,7 @@ async function processFile(file){
   followers=data.followers;following=data.following;fileLabel=file.name;previous=[];
   const since=compareWithStored();
   render();
-  setStatus('Import réussi : '+followers.length+' abonnés et '+following.length+' abonnements détectés.'+(previous.length?' Comparé à ton import du '+since+'.':''),'success');
+  setStatus('Import réussi : '+followers.length+' abonnés et '+following.length+' abonnements détectés. Fichiers lus : '+data.read.join(', ')+'.'+(data.date?' Archive datée du '+data.date+'.':'')+(previous.length?' Comparé à ton import du '+since+'.':''),'success');
  }
  catch(e){setStatus(e.message,'error')}
 }
@@ -142,6 +148,8 @@ drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('drag
 drop.addEventListener('dragleave',()=>drop.classList.remove('drag'));
 drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('drag');const f=e.dataTransfer.files[0];if(f)processFile(f)});
 $('demo').addEventListener('click',()=>{followers=uniq(['lea.martin','maxime_13','ines.photo','julienfit','sarah.travel','nicolas_om','emma.design']);following=uniq(['lea.martin','maxime_13','ines.photo','julienfit','sarah.travel','nicolas_om','emma.design','marc.dupont','lucas_foot','chloe_style']);previous=uniq(['lea.martin','maxime_13','ines.photo','julienfit','nicolas_om','emma.design','ancien_abonne']);render();setStatus('Démo chargée : données fictives, aucun compte réel.','success')});
-$('clear').addEventListener('click',()=>{followers=[];following=[];previous=[];try{localStorage.removeItem(STORE_KEY)}catch(e){}$('results').style.display='none';['followersCount','followingCount','notBackCount','newCount'].forEach(id=>$(id).textContent='—');$('file').value='';setStatus('Données effacées, y compris la liste mémorisée dans ce navigateur.','success')});
-$('export').addEventListener('click',()=>{const c=calc(),rows=[['categorie','nom'],...c.notback.map(x=>['ne_te_suit_pas',x]),...c.new.map(x=>['nouvel_abonne',x]),...c.lost.map(x=>['desabonnement',x])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='followtrack-resultats.csv';a.click();URL.revokeObjectURL(a.href)});
+$('clear').addEventListener('click',()=>{followers=[];following=[];previous=[];try{localStorage.removeItem(STORE_KEY)}catch(e){}ignored=new Set();saveIgnored();$('results').style.display='none';['followersCount','followingCount','notBackCount','newCount'].forEach(id=>$(id).textContent='—');$('file').value='';setStatus('Données effacées, y compris la liste mémorisée dans ce navigateur.','success')});
+$('export').addEventListener('click',()=>{const c=calc(),rows=[['categorie','nom'],...c.notback.map(x=>['ne_te_suit_pas',x]),...c.fans.map(x=>['tu_ne_les_suis_pas',x]),...c.new.map(x=>['nouvel_abonne',x]),...c.lost.map(x=>['desabonnement',x])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='followtrack-resultats.csv';a.click();URL.revokeObjectURL(a.href)});
+$('q').addEventListener('input',renderList);
+$('unignore').addEventListener('click',()=>{ignored=new Set();saveIgnored();if(followers.length)render();setStatus('Comptes ignorés réaffichés.','success')});
 </script></body></html>
